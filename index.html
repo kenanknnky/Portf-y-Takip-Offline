@@ -185,6 +185,7 @@ tr.editrow:hover{background:var(--surface2)}
   <nav class="tabs" id="tabs">
     <button data-t="panel" class="on">Panel</button>
     <button data-t="grafik">Grafik</button>
+    <button data-t="kategoriler">Kategoriler</button>
     <button data-t="kayitlar">Kayıtlar</button>
     <button data-t="ayarlar">Ayarlar</button>
   </nav>
@@ -489,6 +490,41 @@ function renderRecords(){
     '<tbody>'+rows+'</tbody></table></div></div>';
 }
 
+/* ---------- KATEGORİLER ---------- */
+function entriesWithValuesSorted(){ return sorted().filter(e=>e.values); }
+function catCmpEntry(s,p){
+  if(s.length<2) return null;
+  const cur=s[s.length-1];
+  if(p.mode==='prev') return s[s.length-2];
+  const target=dObj(cur.date).getTime()-p.days*86400000;
+  if(target<dObj(s[0].date).getTime()-3*86400000) return null;
+  let best=null,bd=Infinity;
+  for(let i=0;i<s.length-1;i++){ const d=Math.abs(dObj(s[i].date).getTime()-target); if(d<bd){bd=d;best=s[i];} }
+  return best;
+}
+function renderCategories(){
+  const s=entriesWithValuesSorted();
+  if(s.length===0) return '<div class="card empty">Kategori kırılımı içeren kayıt yok.<br>Yeni Kayıt eklerken kategori değerlerini girdikçe burası dolar.</div>';
+  const cur=s[s.length-1];
+  const periods=[{label:'1 Hf',mode:'prev'},{label:'1 Ay',days:30},{label:'3 Ay',days:91},{label:'6 Ay',days:182},{label:'1 Yıl',days:365},{label:'3 Yıl',days:1095}];
+  const cmp=periods.map(p=>catCmpEntry(s,p));
+  const pc=v=> (v==null||isNaN(v))?'<span style="color:var(--faint)">–</span>':'<span class="'+(v>=0?'g':'r')+'">'+fmtPct(v)+'</span>';
+  const head='<thead><tr><th>Kategori</th><th>Güncel ₺</th>'+periods.map(p=>'<th>'+p.label+'</th>').join('')+'</tr></thead>';
+  const cellPct=(curVal,key,i)=>{ const c=cmp[i]; if(!c) return pc(null); const pv=Number(c.values[key])||0; if(pv<=0) return pc(null); return pc((curVal/pv-1)*100); };
+  const rows=settings.categories.map(c=>{
+    const cv=Number(cur.values[c.key])||0;
+    const cells=periods.map((p,i)=>'<td class="n">'+cellPct(cv,c.key,i)+'</td>').join('');
+    return '<tr class="editrow"><td>'+c.label+'</td><td class="n">'+fmtTL(cv)+'</td>'+cells+'</tr>';
+  }).join('');
+  const tCur=total(cur);
+  const totCells=periods.map((p,i)=>{ const c=cmp[i]; if(!c) return '<td class="n">'+pc(null)+'</td>'; const pv=total(c); return '<td class="n">'+pc(pv>0?(tCur/pv-1)*100:null)+'</td>'; }).join('');
+  const totRow='<tr style="border-top:2px solid var(--border2)"><td><b>Toplam</b></td><td class="n"><b>'+fmtTL(tCur)+'</b></td>'+totCells+'</tr>';
+  let hint='';
+  if(s.length<4) hint='<p class="note">Bu tablo, kategori değeri girdiğiniz kayıt sayısı arttıkça dolar. Şu an '+s.length+' kategori-kayıt var; her hafta kategori değerlerini girdikçe 1 ay, 3 ay, 1 yıl sütunları kendiliğinden dolmaya başlar.</p>';
+  return '<div class="card"><div class="eyebrow" style="margin-bottom:12px">Kategori bazında değişim · '+fmtDate(cur.date)+'</div>'+
+    '<div class="scroll"><table>'+head+'<tbody>'+rows+totRow+'</tbody></table></div>'+hint+'</div>';
+}
+
 /* ---------- AYARLAR ---------- */
 function renderSettings(){
   const cats=settings.categories.map((c,i)=>'<div class="catedit2">'+
@@ -647,6 +683,7 @@ function render(){
   if(currentTab==='panel') v.innerHTML=renderPanel();
   else if(currentTab==='grafik'){ v.innerHTML=renderChart(); requestAnimationFrame(drawChart); }
   else if(currentTab==='kayitlar') v.innerHTML=renderRecords();
+  else if(currentTab==='kategoriler') v.innerHTML=renderCategories();
   else if(currentTab==='ayarlar') v.innerHTML=renderSettings();
   wireDynamic();
 }
